@@ -64,20 +64,20 @@ app.use(express.static('public'));
 
 // S3 Configuration
 const s3Client = new S3Client({
-    region: process.env.S3_REGION,
-    endpoint: process.env.S3_ENDPOINT,
-    forcePathStyle: true, // Required for Contabo and many S3-compatible providers
+    region: process.env.AWS_DEFAULT_REGION,
+    endpoint: process.env.AWS_ENDPOINT,
+    forcePathStyle: process.env.AWS_USE_PATH_STYLE_ENDPOINT === 'true',
     credentials: {
-        accessKeyId: process.env.S3_ACCESS_KEY,
-        secretAccessKey: process.env.S3_SECRET_KEY
+        accessKeyId: process.env.AWS_ACCESS_KEY_ID,
+        secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY
     }
 });
 
 async function uploadFolderToS3(folderPath, videoId) {
     const files = fs.readdirSync(folderPath);
-    const bucketName = process.env.S3_BUCKET;
-    // Prefix structure: {S3_BASE_FOLDER}/{videoId}/
-    const prefix = `${process.env.S3_BASE_FOLDER || 'videos'}/${videoId}`;
+    const bucketName = process.env.AWS_BUCKET;
+    // Prefix structure: {videos}/{videoId}/ (defaulting base folder to videos if not set)
+    const prefix = `videos/${videoId}`;
 
     for (const file of files) {
         const filePath = path.join(folderPath, file);
@@ -93,7 +93,7 @@ async function uploadFolderToS3(folderPath, videoId) {
                     Key: key,
                     Body: fileContent,
                     ContentType: contentType,
-                    ACL: 'public-read' // Make it public for HLS streaming
+                    ACL: 'public-read'
                 },
             });
 
@@ -109,19 +109,10 @@ async function uploadFolderToS3(folderPath, videoId) {
         }
     }
 
-    // Construct S3 URL as requested
-    // Format: https://usc1.contabostorage.com/{S3_USERNAME}:{S3_BUCKET}/{prefix}/master.m3u8
-    // Note: The endpoint usually already contains the region url.
-    // User URL pattern: https://usc1.contabostorage.com/{S3_USERNAME}:{S3_BUCKET}/{prefix}/master.m3u8
-    // Let's strictly follow the user's requested format logic.
-
-    // However, usually endpoints don't include username/bucket in that specific way for public access unless it's a specific provider quirk (like Contabo Object Storage with path style).
-    // Let's follow the user instruction exactly.
-    // {S3_ENDPOINT}/{S3_USERNAME}:{S3_BUCKET}/{prefix}/master.m3u8
-
-    // Clean trailing slash from endpoint if exists
-    const endpoint = process.env.S3_ENDPOINT.replace(/\/$/, '');
-    const s3Url = `${endpoint}/${process.env.S3_USERNAME}:${bucketName}/${prefix}`;
+    // Construct S3 URL using AWS_URL
+    // Format: {AWS_URL}/{BUCKET}/{prefix}/master.m3u8
+    const baseUrl = process.env.AWS_URL.replace(/\/$/, '');
+    const s3Url = `${baseUrl}/${prefix}`;
 
     return s3Url;
 }
@@ -197,7 +188,7 @@ const transcodeVideo = (inputPath, outputDir, videoId, targetQualities, done) =>
             console.log('Transcoding finished successfully');
             let s3Url = null;
 
-            if (process.env.S3_CONNECTION === 'true') {
+            if (process.env.MEDIA_DISK === 's3') {
                 try {
                     console.log('Uploading to S3...');
                     const baseUrl = await uploadFolderToS3(outputDir, videoId);
