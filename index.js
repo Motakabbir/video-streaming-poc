@@ -48,7 +48,6 @@ const storage = multer.diskStorage({
 
 const upload = multer({ storage: storage });
 
-app.use(express.static('public'));
 app.use(express.json());
 
 // Start worker
@@ -384,6 +383,8 @@ app.get('/videos/:id/thumbnail/download', async (req, res) => {
         }
     }
 });
+
+app.use(express.static('public'));
 
 const PORT = 4000;
 server.listen(PORT, async () => {
