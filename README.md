@@ -50,15 +50,19 @@ Create a `.env` file in the root directory with the following variables:
 DATABASE_URL="postgresql://user:password@localhost:5432/video_poc"
 
 # S3 Storage (Optional)
-# Set S3_CONNECTION to true to upload transcoded files to S3.
-S3_CONNECTION=true
-S3_BUCKET="your-bucket-name"
-S3_REGION="usc1"
-S3_ENDPOINT="https://usc1.contabostorage.com"
-S3_ACCESS_KEY="your-access-key"
-S3_SECRET_KEY="your-secret-key"
-S3_USERNAME="your-s3-username" # Used for constructing the public URL
-S3_BASE_FOLDER="hls-videos"     # Folder prefix in the bucket
+# Set AWS_CONNECTION to true to upload transcoded files to S3.
+AWS_CONNECTION=true
+FILESYSTEM_DISK="public"
+MEDIA_DISK="s3"
+
+# AWS / S3 Compatible Storage Credentials
+AWS_ACCESS_KEY_ID="your-access-key"
+AWS_SECRET_ACCESS_KEY="your-secret-key"
+AWS_DEFAULT_REGION="me-east-1"
+AWS_ENDPOINT="https://obs.me-east-1.myhuaweicloud.com"
+AWS_BUCKET="your-bucket-name"
+AWS_URL="https://storage.sanvees.com"
+AWS_USE_PATH_STYLE_ENDPOINT=false
 ```
 
 ## Running the Application
@@ -81,7 +85,7 @@ Access the application at: [http://localhost:4000](http://localhost:4000)
 
 ## S3 Integration Guide
 
-If `S3_CONNECTION=true` is set:
+If `AWS_CONNECTION=true` and `MEDIA_DISK="s3"` is set:
 1.  Video is uploaded to the server first.
 2.  FFmpeg transcodes the video to HLS format locally.
 3.  The HLS contents are uploaded to the configured S3 bucket.
