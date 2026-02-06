@@ -1,0 +1,3 @@
+{"level":"error","message":"Error processing video 371220ed-c8da-440c-b905-39693a43f46e: Cannot find ffprobe","service":"video-streaming","timestamp":"2026-02-06 21:49:19"}
+{"level":"error","message":"Job 1 failed: Cannot find ffprobe","service":"video-streaming","timestamp":"2026-02-06 21:49:19"}
+{"level":"error","message":"Job 2 failed: job stalled more than allowable limit","service":"video-streaming","timestamp":"2026-02-06 21:58:51"}

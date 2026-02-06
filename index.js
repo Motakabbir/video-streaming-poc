@@ -1,18 +1,15 @@
 const express = require('express');
 const multer = require('multer');
-const ffmpeg = require('fluent-ffmpeg');
-const ffmpegPath = require('ffmpeg-static');
-ffmpeg.setFfmpegPath(ffmpegPath);
 const path = require('path');
 const fs = require('fs');
 const cors = require('cors');
+const cron = require('node-cron');
 
 const { PrismaClient } = require('@prisma/client');
 const http = require('http');
 const { Server } = require('socket.io');
-const { S3Client } = require('@aws-sdk/client-s3');
-const { Upload } = require('@aws-sdk/lib-storage');
-const mime = require('mime-types');
+const logger = require('./logger');
+const { videoQueue, createWorker } = require('./queue');
 
 const app = express();
 const server = http.createServer(app);
@@ -51,202 +48,43 @@ const storage = multer.diskStorage({
 
 const upload = multer({ storage: storage });
 
-const ALL_QUALITIES = [
-    { name: '360p', height: 360, bitrate: '800k', bufsize: '1200k', audioBitrate: '96k' },
-    { name: '480p', height: 480, bitrate: '1400k', bufsize: '2100k', audioBitrate: '128k' },
-    { name: '720p', height: 720, bitrate: '2800k', bufsize: '4200k', audioBitrate: '128k' },
-    { name: '1080p', height: 1080, bitrate: '5000k', bufsize: '7500k', audioBitrate: '192k' },
-    { name: '1440p', height: 1440, bitrate: '9000k', bufsize: '13500k', audioBitrate: '192k' },
-    { name: '2160p', height: 2160, bitrate: '17000k', bufsize: '25500k', audioBitrate: '192k' }
-];
-
 app.use(express.static('public'));
+app.use(express.json());
 
-// S3 Configuration
-const s3Client = new S3Client({
-    region: process.env.AWS_DEFAULT_REGION,
-    endpoint: process.env.AWS_ENDPOINT,
-    forcePathStyle: process.env.AWS_USE_PATH_STYLE_ENDPOINT === 'true',
-    credentials: {
-        accessKeyId: process.env.AWS_ACCESS_KEY_ID,
-        secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY
+// Start worker
+const worker = createWorker(io);
+logger.info('Video transcoding worker started');
+
+// Cleanup scheduler - runs daily at 2 AM
+cron.schedule('0 2 * * *', async () => {
+    logger.info('Running cleanup scheduler...');
+    const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    
+    try {
+        // Delete temp files older than 1 day
+        const tempFiles = fs.readdirSync(uploadDir);
+        tempFiles.forEach(file => {
+            const filePath = path.join(uploadDir, file);
+            const stats = fs.statSync(filePath);
+            if (stats.mtime < oneDayAgo) {
+                fs.unlinkSync(filePath);
+                logger.info(`Deleted old temp file: ${file}`);
+            }
+        });
+        
+        // Clean up failed videos older than 7 days
+        const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+        const result = await prisma.video.deleteMany({
+            where: {
+                status: 'failed',
+                createdAt: { lt: sevenDaysAgo }
+            }
+        });
+        logger.info(`Deleted ${result.count} old failed videos`);
+    } catch (error) {
+        logger.error(`Cleanup error: ${error.message}`);
     }
 });
-
-async function uploadFolderToS3(folderPath, videoId) {
-    const files = fs.readdirSync(folderPath);
-    const bucketName = process.env.AWS_BUCKET;
-    // Prefix structure: {videos}/{videoId}/ (defaulting base folder to videos if not set)
-    const prefix = `videos/${videoId}`;
-
-    for (const file of files) {
-        const filePath = path.join(folderPath, file);
-        const fileContent = fs.readFileSync(filePath);
-        const contentType = mime.lookup(filePath) || 'application/octet-stream';
-        const key = `${prefix}/${file}`;
-
-        try {
-            const parallelUploads3 = new Upload({
-                client: s3Client,
-                params: {
-                    Bucket: bucketName,
-                    Key: key,
-                    Body: fileContent,
-                    ContentType: contentType,
-                    ACL: 'public-read'
-                },
-            });
-
-            parallelUploads3.on('httpUploadProgress', (progress) => {
-                // console.log(progress);
-            });
-
-            await parallelUploads3.done();
-            console.log(`Uploaded ${file} to S3`);
-        } catch (e) {
-            console.error(`Failed to upload ${file} to S3`, e);
-            throw e;
-        }
-    }
-
-    // Construct S3 URL using AWS_URL
-    // Format: {AWS_URL}/{BUCKET}/{prefix}/master.m3u8
-    const baseUrl = process.env.AWS_URL.replace(/\/$/, '');
-    const s3Url = `${baseUrl}/${prefix}`;
-
-    return s3Url;
-}
-
-// Transcoding Function
-// Transcoding Function
-const transcodeVideo = (inputPath, outputDir, videoId, targetQualities, done) => {
-    console.log(`Starting transcoding for ${inputPath} to Multi-Quality HLS...`);
-    console.log(`Target Qualities: ${targetQualities ? targetQualities.join(', ') : 'Default (All)'}`);
-
-    if (!fs.existsSync(outputDir)) {
-        fs.mkdirSync(outputDir, { recursive: true });
-    }
-
-    // Filter qualities based on user selection, or use all if none/invalid provided
-    let selectedQualities = ALL_QUALITIES;
-    if (targetQualities && targetQualities.length > 0) {
-        selectedQualities = ALL_QUALITIES.filter(q => targetQualities.includes(q.name));
-    }
-    // Fallback if filtering resulted in empty (shouldn't happen if validation is good, but safety first)
-    if (selectedQualities.length === 0) {
-        selectedQualities = [ALL_QUALITIES[0]]; // Default to lowest quality
-    }
-
-    const ffmpegCommand = ffmpeg(inputPath);
-    const options = [
-        '-c:v h264',
-        '-crf 22',
-        '-g 48',
-        '-keyint_min 48',
-        '-sc_threshold 0',
-        '-reset_timestamps 1',
-        '-preset veryfast',
-        '-c:a aac',
-        '-ar 48000'
-    ];
-
-    const streamMap = [];
-
-    selectedQualities.forEach((q, index) => {
-        // Map streams
-        options.push('-map 0:v:0', '-map 0:a:0');
-
-        // Video Filters & Settings
-        options.push(`-filter:v:${index} scale=w=-2:h=${q.height}`);
-        options.push(`-maxrate:v:${index} ${q.bitrate}`, `-bufsize:v:${index} ${q.bufsize}`);
-
-        // Audio Settings
-        options.push(`-b:a:${index} ${q.audioBitrate}`);
-
-        // Stream Map entry
-        streamMap.push(`v:${index},a:${index}`);
-    });
-
-    options.push(
-        '-f hls',
-        '-hls_time 6',
-        '-hls_playlist_type vod',
-        '-hls_flags independent_segments',
-        '-var_stream_map', streamMap.join(' '),
-        '-master_pl_name master.m3u8',
-        '-hls_segment_filename ' + path.join(outputDir, 'v%v_segment%d.ts')
-    );
-
-    ffmpegCommand
-        .addOptions(options)
-        .output(path.join(outputDir, 'v%v_code.m3u8'))
-
-        .on('start', function (commandLine) {
-            console.log('Spawned Ffmpeg with command: ' + commandLine);
-        })
-        .on('end', async () => {
-            console.log('Transcoding finished successfully');
-            let s3Url = null;
-
-            if (process.env.MEDIA_DISK === 's3') {
-                try {
-                    console.log('Uploading to S3...');
-                    const baseUrl = await uploadFolderToS3(outputDir, videoId);
-                    s3Url = `${baseUrl}/master.m3u8`;
-                    console.log('S3 Upload Complete. URL:', s3Url);
-
-                    // Cleanup local files after successful S3 upload
-                    console.log('Cleaning up local files...');
-
-                    // Delete HLS output folder
-                    if (fs.existsSync(outputDir)) {
-                        fs.rmSync(outputDir, { recursive: true, force: true });
-                        console.log(`Deleted local HLS folder: ${outputDir}`);
-                    }
-
-                    // Delete original temp file
-                    if (fs.existsSync(inputPath)) {
-                        fs.unlinkSync(inputPath);
-                        console.log(`Deleted local temp file: ${inputPath}`);
-                    }
-
-                } catch (s3Err) {
-                    console.error('S3 Upload Failed:', s3Err);
-                    // Fallback to failed status or keep local? 
-                    // For now, let's log it but mark as finished (local available) or failed?
-                    // Let's mark as failed if S3 was mandatory.
-                }
-            }
-
-            try {
-                await prisma.video.update({
-                    where: { id: videoId },
-                    data: {
-                        status: 'finished',
-                        s3Url: s3Url
-                    }
-                });
-                io.emit('video_updated', { id: videoId, status: 'finished', s3Url });
-            } catch (err) {
-                console.error('Error updating status:', err);
-            }
-            done(null, s3Url);
-        })
-        .on('error', async (err) => {
-            console.error('Error transcoding:', err);
-            try {
-                await prisma.video.update({
-                    where: { id: videoId },
-                    data: { status: 'failed' }
-                });
-                io.emit('video_updated', { id: videoId, status: 'failed' });
-            } catch (dbErr) {
-                console.error('Error updating status:', dbErr);
-            }
-            done(err);
-        })
-        .run();
-};
 
 // Upload Endpoint
 app.post('/upload', upload.single('video'), async (req, res) => {
@@ -259,34 +97,31 @@ app.post('/upload', upload.single('video'), async (req, res) => {
     if (typeof qualities === 'string') {
         qualities = qualities.split(',');
     }
-    // We can use the filename as ID or generate a new UUID. 
-    // Prisma generates UUIDs for us if we don't provide ID, but we want to associate it immediately.
-    // Let's create the record first to get the ID.
 
     try {
         const video = await prisma.video.create({
             data: {
                 title: req.file.originalname,
                 filename: filename,
-                status: 'processing'
+                status: 'processing',
+                progress: 0
             }
         });
 
-        const videoId = video.id; // Use UUID from DB
+        const videoId = video.id;
         const outputDir = path.join(publicDir, 'videos', videoId);
 
-        console.log(`Video uploaded: ${req.file.path}`);
+        logger.info(`Video uploaded: ${req.file.path}, ID: ${videoId}`);
 
-        // In a real app, you would use a queue (BullMQ) here.
-        // For POC, we start transcoding immediately but asynchronously.
-        transcodeVideo(req.file.path, outputDir, videoId, qualities, (err, s3Url) => {
-            if (err) {
-                console.error('Transcoding failed');
-            } else {
-                const finalUrl = s3Url || `/videos/${videoId}/master.m3u8`;
-                console.log(`Video available at ${finalUrl}`);
-            }
+        // Add job to queue
+        await videoQueue.add('transcode', {
+            videoId,
+            inputPath: req.file.path,
+            outputDir,
+            qualities: qualities || ['720p', '1080p', '2160p']
         });
+
+        logger.info(`Job added to queue for video ${videoId}`);
 
         res.json({
             message: 'Video upload started. Transcoding in progress...',
@@ -294,7 +129,7 @@ app.post('/upload', upload.single('video'), async (req, res) => {
             status: 'processing'
         });
     } catch (error) {
-        console.error("Error creating video record:", error);
+        logger.error(`Error creating video record: ${error.message}`);
         res.status(500).send("Database error");
     }
 });
@@ -305,6 +140,7 @@ app.get('/videos', async (req, res) => {
         const page = parseInt(req.query.page) || 1;
         const limit = parseInt(req.query.limit) || 10;
         const search = req.query.search || '';
+        const status = req.query.status || ''; // all, processing, finished, failed
         const skip = (page - 1) * limit;
 
         const where = {
@@ -313,6 +149,11 @@ app.get('/videos', async (req, res) => {
                 mode: 'insensitive', // Case-insensitive search
             },
         };
+
+        // Add status filter if provided
+        if (status && status !== 'all') {
+            where.status = status;
+        }
 
         const [videos, total] = await prisma.$transaction([
             prisma.video.findMany({
@@ -324,8 +165,16 @@ app.get('/videos', async (req, res) => {
             prisma.video.count({ where: where }),
         ]);
 
+        // Convert BigInt fields to numbers for JSON serialization
+        const serializedVideos = videos.map(video => ({
+            ...video,
+            fileSize: video.fileSize ? Number(video.fileSize) : null,
+            viewCount: Number(video.viewCount),
+            progress: Number(video.progress),
+        }));
+
         res.json({
-            data: videos,
+            data: serializedVideos,
             total,
             page,
             totalPages: Math.ceil(total / limit),
@@ -333,6 +182,57 @@ app.get('/videos', async (req, res) => {
     } catch (error) {
         console.error("Error fetching videos:", error);
         res.status(500).send("Error fetching videos");
+    }
+});
+
+// RETRY failed video
+app.post('/videos/:id/retry', async (req, res) => {
+    const { id } = req.params;
+    try {
+        const video = await prisma.video.findUnique({ where: { id } });
+        if (!video) {
+            return res.status(404).send("Video not found");
+        }
+
+        if (video.status !== 'failed') {
+            return res.status(400).send("Only failed videos can be retried");
+        }
+
+        // Check if original file still exists
+        const originalPath = path.join(uploadDir, video.filename);
+        if (!fs.existsSync(originalPath)) {
+            return res.status(400).send("Original video file not found. Please re-upload.");
+        }
+
+        // Update status to processing
+        await prisma.video.update({
+            where: { id },
+            data: { status: 'processing', s3Url: null, progress: 0, errorMessage: null }
+        });
+
+        io.emit('video_updated', { id, status: 'processing', s3Url: null, progress: 0 });
+
+        // Add job to queue again
+        const outputDir = path.join(publicDir, 'videos', id);
+        const qualities = req.body.qualities || ['720p', '1080p', '2160p'];
+
+        await videoQueue.add('transcode', {
+            videoId: id,
+            inputPath: originalPath,
+            outputDir,
+            qualities
+        });
+
+        logger.info(`Retry job added to queue for video ${id}`);
+
+        res.json({
+            message: 'Video retry started. Transcoding in progress...',
+            videoId: id,
+            status: 'processing'
+        });
+    } catch (error) {
+        logger.error(`Error retrying video: ${error.message}`);
+        res.status(500).send("Error retrying video");
     }
 });
 
@@ -371,25 +271,138 @@ app.delete('/videos/:id', async (req, res) => {
         res.send("Video deleted successfully");
 
     } catch (error) {
-        console.error("Error deleting video:", error);
+        logger.error(`Error deleting video: ${error.message}`);
         res.status(500).send("Error deleting video");
+    }
+});
+
+// Increment view count
+app.post('/videos/:id/view', async (req, res) => {
+    const { id } = req.params;
+    try {
+        await prisma.video.update({
+            where: { id },
+            data: { viewCount: { increment: 1 } }
+        });
+        res.json({ success: true });
+    } catch (error) {
+        logger.error(`Error updating view count: ${error.message}`);
+        res.status(500).json({ success: false });
+    }
+});
+
+// Download original video file
+app.get('/videos/:id/download', async (req, res) => {
+    const { id } = req.params;
+    try {
+        const video = await prisma.video.findUnique({
+            where: { id }
+        });
+
+        if (!video) {
+            return res.status(404).json({ error: 'Video not found' });
+        }
+
+        if (video.status !== 'finished') {
+            return res.status(400).json({ error: 'Video is not ready for download' });
+        }
+
+        // Check if original file still exists
+        const originalPath = path.join(uploadDir, video.filename);
+        if (!fs.existsSync(originalPath)) {
+            return res.status(404).json({ error: 'Original file not found' });
+        }
+
+        // Set headers for download
+        res.setHeader('Content-Type', 'application/octet-stream');
+        res.setHeader('Content-Disposition', `attachment; filename="${video.title}"`);
+        
+        // Get file stats for Content-Length
+        const stats = fs.statSync(originalPath);
+        res.setHeader('Content-Length', stats.size);
+
+        // Stream the file
+        const fileStream = fs.createReadStream(originalPath);
+        fileStream.pipe(res);
+
+        fileStream.on('error', (error) => {
+            logger.error(`Error streaming file ${id}: ${error.message}`);
+            res.status(500).json({ error: 'Error downloading file' });
+        });
+
+    } catch (error) {
+        logger.error(`Error downloading video ${id}: ${error.message}`);
+        res.status(500).json({ error: 'Internal server error' });
+    }
+});
+
+// Download video thumbnail
+app.get('/videos/:id/thumbnail/download', async (req, res) => {
+    const { id } = req.params;
+    try {
+        const video = await prisma.video.findUnique({
+            where: { id }
+        });
+
+        if (!video) {
+            return res.status(404).json({ error: 'Video not found' });
+        }
+
+        if (video.status !== 'finished' || !video.thumbnailUrl) {
+            return res.status(400).json({ error: 'Thumbnail not available' });
+        }
+
+        // Check if thumbnail file exists
+        const thumbnailPath = path.join(__dirname, 'public', video.thumbnailUrl.replace(/^\//, ''));
+        if (!fs.existsSync(thumbnailPath)) {
+            return res.status(404).json({ error: 'Thumbnail file not found' });
+        }
+
+        // Set headers for download
+        res.setHeader('Content-Type', 'image/jpeg');
+        res.setHeader('Content-Disposition', `attachment; filename="${video.title.replace(/\.[^/.]+$/, '')}_thumbnail.jpg"`);
+
+        // Get file stats for Content-Length
+        const stats = fs.statSync(thumbnailPath);
+        res.setHeader('Content-Length', stats.size);
+
+        // Stream the file
+        const fileStream = fs.createReadStream(thumbnailPath);
+        fileStream.pipe(res);
+
+        fileStream.on('error', (error) => {
+            logger.error(`Error streaming thumbnail ${id}: ${error.message}`);
+            if (!res.headersSent) {
+                res.status(500).json({ error: 'Error downloading thumbnail' });
+            }
+        });
+
+    } catch (error) {
+        logger.error(`Error downloading thumbnail ${id}: ${error.message}`);
+        if (!res.headersSent) {
+            res.status(500).json({ error: 'Internal server error' });
+        }
     }
 });
 
 const PORT = 4000;
 server.listen(PORT, async () => {
-    console.log(`Server running on port ${PORT}`);
+    logger.info(`Server running on port ${PORT}`);
 
     // Crash Recovery: Mark stuck 'processing' videos as 'failed'
-    try {
-        const result = await prisma.video.updateMany({
-            where: { status: 'processing' },
-            data: { status: 'failed' }
-        });
-        if (result.count > 0) {
-            console.log(`Crash recovery: Marked ${result.count} stuck videos as 'failed'.`);
-        }
-    } catch (error) {
-        console.error("Error during crash recovery:", error);
-    }
+    // try {
+    //     const result = await prisma.video.updateMany({
+    //         where: { status: 'processing' },
+    //         data: { 
+    //             status: 'failed',
+    //             errorMessage: 'Processing interrupted by server restart',
+    //             progress: 0
+    //         }
+    //     });
+    //     if (result.count > 0) {
+    //         console.log(`Crash recovery: Marked ${result.count} stuck videos as 'failed'.`);
+    //     }
+    // } catch (error) {
+    //     console.error(`Error during crash recovery: ${error.message}`);
+    // }
 });

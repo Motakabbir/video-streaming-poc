@@ -11,10 +11,18 @@ datasource db {
 }
 
 model Video {
-  id        String   @id @default(uuid())
-  title     String
-  filename  String
-  status    String   @default("processing") // processing, finished, failed
-  s3Url     String?  // URL for S3 storage
-  createdAt DateTime @default(now())
+  id            String   @id @default(uuid())
+  title         String
+  filename      String
+  status        String   @default("processing") // processing, finished, failed
+  s3Url         String?  // URL for S3 storage
+  thumbnailUrl  String?  // Thumbnail URL
+  duration      Float?   // Video duration in seconds
+  resolution    String?  // e.g., "1920x1080"
+  fileSize      BigInt?  // File size in bytes
+  progress      Int      @default(0) // Transcoding progress 0-100
+  errorMessage  String?  // Error details if failed
+  viewCount     Int      @default(0) // View counter
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @default(now()) @updatedAt
 }

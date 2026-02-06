@@ -1,0 +1,70 @@
+{"level":"info","message":"Video transcoding worker started","service":"video-streaming","timestamp":"2026-02-06 21:44:18"}
+{"level":"info","message":"Server running on port 4000","service":"video-streaming","timestamp":"2026-02-06 21:44:18"}
+{"level":"info","message":"Video transcoding worker started","service":"video-streaming","timestamp":"2026-02-06 21:45:10"}
+{"level":"info","message":"Server running on port 4000","service":"video-streaming","timestamp":"2026-02-06 21:45:10"}
+{"level":"info","message":"Video uploaded: /media/dolar/office/office_project/video-streaming-poc/videos/temp/video-1770392959609-428051444.mp4, ID: 371220ed-c8da-440c-b905-39693a43f46e","service":"video-streaming","timestamp":"2026-02-06 21:49:19"}
+{"level":"info","message":"Job added to queue for video 371220ed-c8da-440c-b905-39693a43f46e","service":"video-streaming","timestamp":"2026-02-06 21:49:19"}
+{"level":"info","message":"Processing job for video 371220ed-c8da-440c-b905-39693a43f46e","service":"video-streaming","timestamp":"2026-02-06 21:49:19"}
+{"level":"error","message":"Error processing video 371220ed-c8da-440c-b905-39693a43f46e: Cannot find ffprobe","service":"video-streaming","timestamp":"2026-02-06 21:49:19"}
+{"level":"error","message":"Job 1 failed: Cannot find ffprobe","service":"video-streaming","timestamp":"2026-02-06 21:49:19"}
+{"level":"info","message":"Video transcoding worker started","service":"video-streaming","timestamp":"2026-02-06 21:53:29"}
+{"level":"info","message":"Server running on port 4000","service":"video-streaming","timestamp":"2026-02-06 21:53:29"}
+{"level":"info","message":"Retry job added to queue for video 371220ed-c8da-440c-b905-39693a43f46e","service":"video-streaming","timestamp":"2026-02-06 21:53:46"}
+{"level":"info","message":"Processing job for video 371220ed-c8da-440c-b905-39693a43f46e","service":"video-streaming","timestamp":"2026-02-06 21:53:46"}
+{"level":"info","message":"Thumbnail generated for video 371220ed-c8da-440c-b905-39693a43f46e","service":"video-streaming","timestamp":"2026-02-06 21:53:46"}
+{"level":"info","message":"Starting transcoding for video 371220ed-c8da-440c-b905-39693a43f46e","service":"video-streaming","timestamp":"2026-02-06 21:53:46"}
+{"level":"info","message":"FFmpeg command: ffmpeg -i /media/dolar/office/office_project/video-streaming-poc/videos/temp/video-1770392959609-428051444.mp4 -y -c:v h264 -crf 22 -g 48 -keyint_min 48 -sc_threshold 0 -reset_timestamps 1 -preset veryfast -c:a aac -ar 48000 -map 0:v:0 -map 0:a:0 -filter:v:0 scale=w=-2:h=720 -maxrate:v:0 2800k -bufsize:v:0 4200k -b:a:0 128k -map 0:v:0 -map 0:a:0 -filter:v:1 scale=w=-2:h=1080 -maxrate:v:1 5000k -bufsize:v:1 7500k -b:a:1 192k -map 0:v:0 -map 0:a:0 -filter:v:2 scale=w=-2:h=2160 -maxrate:v:2 17000k -bufsize:v:2 25500k -b:a:2 192k -f hls -hls_time 6 -hls_playlist_type vod -hls_flags independent_segments -var_stream_map v:0,a:0 v:1,a:1 v:2,a:2 -master_pl_name master.m3u8 -hls_segment_filename /media/dolar/office/office_project/video-streaming-poc/public/videos/371220ed-c8da-440c-b905-39693a43f46e/v%v_segment%d.ts /media/dolar/office/office_project/video-streaming-poc/public/videos/371220ed-c8da-440c-b905-39693a43f46e/v%v_code.m3u8","service":"video-streaming","timestamp":"2026-02-06 21:53:46"}
+{"level":"info","message":"Video transcoding worker started","service":"video-streaming","timestamp":"2026-02-06 21:55:46"}
+{"level":"info","message":"Server running on port 4000","service":"video-streaming","timestamp":"2026-02-06 21:55:46"}
+{"level":"warn","message":"Crash recovery: Marked 1 stuck videos as 'failed'.","service":"video-streaming","timestamp":"2026-02-06 21:55:46"}
+{"level":"info","message":"Video transcoding worker started","service":"video-streaming","timestamp":"2026-02-06 21:57:39"}
+{"level":"info","message":"Server running on port 4000","service":"video-streaming","timestamp":"2026-02-06 21:57:39"}
+{"level":"info","message":"Processing job for video 371220ed-c8da-440c-b905-39693a43f46e","service":"video-streaming","timestamp":"2026-02-06 21:57:39"}
+{"level":"info","message":"Thumbnail generated for video 371220ed-c8da-440c-b905-39693a43f46e","service":"video-streaming","timestamp":"2026-02-06 21:57:40"}
+{"level":"info","message":"Starting transcoding for video 371220ed-c8da-440c-b905-39693a43f46e","service":"video-streaming","timestamp":"2026-02-06 21:57:40"}
+{"level":"info","message":"FFmpeg command: ffmpeg -i /media/dolar/office/office_project/video-streaming-poc/videos/temp/video-1770392959609-428051444.mp4 -y -c:v h264 -crf 22 -g 48 -keyint_min 48 -sc_threshold 0 -reset_timestamps 1 -preset veryfast -c:a aac -ar 48000 -map 0:v:0 -map 0:a:0 -filter:v:0 scale=w=-2:h=720 -maxrate:v:0 2800k -bufsize:v:0 4200k -b:a:0 128k -map 0:v:0 -map 0:a:0 -filter:v:1 scale=w=-2:h=1080 -maxrate:v:1 5000k -bufsize:v:1 7500k -b:a:1 192k -map 0:v:0 -map 0:a:0 -filter:v:2 scale=w=-2:h=2160 -maxrate:v:2 17000k -bufsize:v:2 25500k -b:a:2 192k -f hls -hls_time 6 -hls_playlist_type vod -hls_flags independent_segments -var_stream_map v:0,a:0 v:1,a:1 v:2,a:2 -master_pl_name master.m3u8 -hls_segment_filename /media/dolar/office/office_project/video-streaming-poc/public/videos/371220ed-c8da-440c-b905-39693a43f46e/v%v_segment%d.ts /media/dolar/office/office_project/video-streaming-poc/public/videos/371220ed-c8da-440c-b905-39693a43f46e/v%v_code.m3u8","service":"video-streaming","timestamp":"2026-02-06 21:57:40"}
+{"level":"info","message":"Video transcoding worker started","service":"video-streaming","timestamp":"2026-02-06 21:58:07"}
+{"level":"info","message":"Server running on port 4000","service":"video-streaming","timestamp":"2026-02-06 21:58:07"}
+{"level":"info","message":"Video transcoding worker started","service":"video-streaming","timestamp":"2026-02-06 21:58:19"}
+{"level":"info","message":"Server running on port 4000","service":"video-streaming","timestamp":"2026-02-06 21:58:19"}
+{"level":"info","message":"Video transcoding worker started","service":"video-streaming","timestamp":"2026-02-06 21:58:37"}
+{"level":"info","message":"Server running on port 4000","service":"video-streaming","timestamp":"2026-02-06 21:58:38"}
+{"level":"info","message":"Video transcoding worker started","service":"video-streaming","timestamp":"2026-02-06 21:58:51"}
+{"level":"info","message":"Server running on port 4000","service":"video-streaming","timestamp":"2026-02-06 21:58:51"}
+{"level":"error","message":"Job 2 failed: job stalled more than allowable limit","service":"video-streaming","timestamp":"2026-02-06 21:58:51"}
+{"level":"info","message":"Video transcoding worker started","service":"video-streaming","timestamp":"2026-02-06 21:59:09"}
+{"level":"info","message":"Server running on port 4000","service":"video-streaming","timestamp":"2026-02-06 21:59:09"}
+{"level":"info","message":"Video transcoding worker started","service":"video-streaming","timestamp":"2026-02-06 21:59:46"}
+{"level":"info","message":"Server running on port 4000","service":"video-streaming","timestamp":"2026-02-06 21:59:46"}
+{"level":"info","message":"Video transcoding worker started","service":"video-streaming","timestamp":"2026-02-06 22:02:09"}
+{"level":"info","message":"Server running on port 4000","service":"video-streaming","timestamp":"2026-02-06 22:02:09"}
+{"level":"info","message":"Video transcoding worker started","service":"video-streaming","timestamp":"2026-02-06 22:02:21"}
+{"level":"info","message":"Server running on port 4000","service":"video-streaming","timestamp":"2026-02-06 22:02:21"}
+{"level":"info","message":"Video transcoding worker started","service":"video-streaming","timestamp":"2026-02-06 22:02:45"}
+{"level":"info","message":"Server running on port 4000","service":"video-streaming","timestamp":"2026-02-06 22:02:45"}
+{"level":"info","message":"Video transcoding worker disabled for testing","service":"video-streaming","timestamp":"2026-02-06 22:04:49"}
+{"level":"info","message":"Server running on port 4000","service":"video-streaming","timestamp":"2026-02-06 22:04:49"}
+{"level":"info","message":"Video transcoding worker started","service":"video-streaming","timestamp":"2026-02-06 22:09:07"}
+{"level":"info","message":"Server running on port 4000","service":"video-streaming","timestamp":"2026-02-06 22:09:07"}
+{"level":"info","message":"Video transcoding worker started","service":"video-streaming","timestamp":"2026-02-06 22:10:30"}
+{"level":"info","message":"Server running on port 4000","service":"video-streaming","timestamp":"2026-02-06 22:10:30"}
+{"level":"info","message":"Video transcoding worker started","service":"video-streaming","timestamp":"2026-02-06 22:10:45"}
+{"level":"info","message":"Server running on port 4000","service":"video-streaming","timestamp":"2026-02-06 22:10:45"}
+{"level":"info","message":"Video transcoding worker disabled for testing","service":"video-streaming","timestamp":"2026-02-06 22:10:54"}
+{"level":"info","message":"Server running on port 4000","service":"video-streaming","timestamp":"2026-02-06 22:10:54"}
+{"level":"info","message":"Video transcoding worker disabled for testing","service":"video-streaming","timestamp":"2026-02-06 22:11:34"}
+{"level":"info","message":"Server running on port 4000","service":"video-streaming","timestamp":"2026-02-06 22:11:34"}
+{"level":"info","message":"Video transcoding worker started","service":"video-streaming","timestamp":"2026-02-06 22:11:49"}
+{"level":"info","message":"Server running on port 4000","service":"video-streaming","timestamp":"2026-02-06 22:11:49"}
+{"level":"info","message":"Video transcoding worker started","service":"video-streaming","timestamp":"2026-02-06 22:13:15"}
+{"level":"info","message":"Server running on port 4000","service":"video-streaming","timestamp":"2026-02-06 22:13:15"}
+{"level":"info","message":"Video transcoding worker started","service":"video-streaming","timestamp":"2026-02-06 22:15:17"}
+{"level":"info","message":"Server running on port 4000","service":"video-streaming","timestamp":"2026-02-06 22:15:17"}
+{"level":"info","message":"Video transcoding worker started","service":"video-streaming","timestamp":"2026-02-06 22:15:32"}
+{"level":"info","message":"Server running on port 4000","service":"video-streaming","timestamp":"2026-02-06 22:15:32"}
+{"level":"info","message":"Video transcoding worker started","service":"video-streaming","timestamp":"2026-02-06 22:16:06"}
+{"level":"info","message":"Server running on port 4000","service":"video-streaming","timestamp":"2026-02-06 22:16:06"}
+{"level":"info","message":"Video transcoding worker started","service":"video-streaming","timestamp":"2026-02-06 22:18:45"}
+{"level":"info","message":"Server running on port 4000","service":"video-streaming","timestamp":"2026-02-06 22:18:45"}
+{"level":"info","message":"Video transcoding worker started","service":"video-streaming","timestamp":"2026-02-06 22:19:03"}
+{"level":"info","message":"Server running on port 4000","service":"video-streaming","timestamp":"2026-02-06 22:19:03"}
